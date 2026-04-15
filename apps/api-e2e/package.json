@@ -1,0 +1,26 @@
+{
+  "name": "@nx-bug-repro/api-e2e",
+  "version": "0.0.1",
+  "private": true,
+  "nx": {
+    "implicitDependencies": [
+      "@nx-bug-repro/api"
+    ],
+    "targets": {
+      "e2e": {
+        "executor": "@nx/jest:jest",
+        "outputs": [
+          "{projectRoot}/test-output/jest/coverage"
+        ],
+        "options": {
+          "jestConfig": "apps/api-e2e/jest.config.cts",
+          "passWithNoTests": true
+        },
+        "dependsOn": [
+          "@nx-bug-repro/api:build",
+          "@nx-bug-repro/api:serve"
+        ]
+      }
+    }
+  }
+}
