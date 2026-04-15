@@ -1,5 +1,71 @@
 # NxBugRepro
 
+This repository was generated with the following script:
+
+ ## Reproduction
+
+  This script reproduces the crash from scratch (uses `@latest` for `create-nx-workspace` and matches `@nx/nest`/`@nx/webpack`/`@nx/js` to whatever `nx` version the preset installs):
+
+  ```bash
+  #!/usr/bin/env bash
+  set -euo pipefail
+
+  REPRO_DIR="${REPRO_DIR:-$HOME/nx-bug-repro}"
+  [ -e "$REPRO_DIR" ] && { echo "$REPRO_DIR exists"; exit 1; }
+
+  PARENT_DIR="$(dirname "$REPRO_DIR")"
+  NAME="$(basename "$REPRO_DIR")"
+
+  cd "$PARENT_DIR"
+  npx --yes create-nx-workspace@latest "$NAME" --preset=ts --pm=npm --nxCloud=skip
+  cd "$REPRO_DIR"
+
+  NX_VERSION="$(node -p "require('./package.json').devDependencies.nx")"
+  npm i -D "@nx/nest@$NX_VERSION" "@nx/webpack@$NX_VERSION" "@nx/js@$NX_VERSION"
+
+  npx nx g @nx/nest:app apps/api --linter=none --unitTestRunner=none --no-interactive
+  npx nx g @nx/js:lib packages/my-lib --bundler=tsc --linter=none --unitTestRunner=none --no-interactive
+
+  cat > apps/api/src/app/app.service.ts <<EOF
+  import { Injectable } from '@nestjs/common';
+  import { myLib } from '@$NAME/my-lib';
+
+  @Injectable()
+  export class AppService {
+    getData() {
+      return { message: myLib() };
+    }
+  }
+  EOF
+
+  npx nx serve api
+  ```
+
+  Inspect the offending shape directly without running the full repro:
+
+  ```sh
+  npx nx show project @<scope>/my-lib --json | jq '.targets.build.outputs'
+  # first entry is a glob, not a directory or file path
+  ```
+
+  Minimal reproduction of the crash with *no Nx in the loop at all* — just Node plus the 20-line require-override — after `nx build api`:
+
+  ```sh
+  NX_FILE_TO_RUN="$PWD/apps/api/dist/main.js" \
+  NX_MAPPINGS='{"@<scope>/my-lib":"'"$PWD"'/packages/my-lib/dist/**/*.{js,cjs,mjs,jsx,d.ts,d.cts,d.mts}{,.map}"}' \
+    node node_modules/@nx/js/src/executors/node/node-with-require-overrides.js
+  ```
+
+  Same `MODULE_NOT_FOUND` on the glob path. Proves the entire chain collapses to: the executor hands a glob to `require()`.
+
+
+
+
+
+
+
+
+
 <a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
 
 ✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
